@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini Weather Station | PROJECT 02</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-deep:    #0d1117;
+      --bg-panel:   #161b22;
+      --bg-card:    #1c2128;
+      --amber:      #f0a500;
+      --amber-dark: #c47f00;
+      --amber-glow: rgba(240,165,0,0.15);
+      --text-main:  #e6edf3;
+      --text-muted: #8b949e;
+      --text-dim:   #484f58;
+      --hot:        #ff6b6b;
+      --normal:     #51cf66;
+      --cool:       #74c0fc;
+      --border:     rgba(240,165,0,0.2);
+    }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text-main);
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 16px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grid noise texture overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(240,165,0,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240,165,0,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Header ──────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .project-badge {
+      background: var(--amber);
+      color: #000;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 12px;
+      letter-spacing: 0.1em;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-main);
+    }
+
+    header h1 span { color: var(--amber); }
+
+    .header-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: all 0.3s;
+    }
+
+    .status-dot.connected {
+      background: var(--normal);
+      box-shadow: 0 0 10px var(--normal);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+
+    .status-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    /* ── Big Metric Cards ────────────────────────────────── */
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .metric-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--amber);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.5s ease;
+    }
+
+    .metric-card.updated::before {
+      transform: scaleX(1);
+    }
+
+    .metric-card .label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .metric-card .value {
+      font-size: 3.5rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--amber);
+      font-family: 'Share Tech Mono', monospace;
+      transition: color 0.3s;
+    }
+
+    .metric-card .unit {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      margin-left: 4px;
+    }
+
+    .metric-card .sublabel {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    /* Temperatur color states */
+    .value.hot    { color: var(--hot);    }
+    .value.normal { color: var(--normal); }
+    .value.cool   { color: var(--cool);   }
+
+    /* Color indicator badge */
+    .condition-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      font-weight: 600;
+      margin-top: 10px;
+      border: 1px solid currentColor;
+    }
+
+    .condition-badge.HOT    { color: var(--hot);    border-color: var(--hot);    background: rgba(255,107,107,0.1); }
+    .condition-badge.NORMAL { color: var(--normal); border-color: var(--normal); background: rgba(81,207,102,0.1);  }
+    .condition-badge.COOL   { color: var(--cool);   border-color: var(--cool);   background: rgba(116,192,252,0.1); }
+
+    /* ── Chart Panel ─────────────────────────────────────── */
+    .chart-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .panel-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.15em;
+      color: var(--amber);
+      text-transform: uppercase;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 20px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .chart-wrapper {
+      height: 280px;
+      position: relative;
+    }
+
+    /* ── Bottom Row ──────────────────────────────────────── */
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .info-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 20px;
+    }
+
+    .info-panel .panel-title {
+      margin-bottom: 16px;
+      display: block;
+    }
+
+    /* Log Table */
+    .log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 12px;
+    }
+
+    .log-table th {
+      text-align: left;
+      color: var(--text-dim);
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .log-table td {
+      padding: 6px 10px;
+      color: var(--text-muted);
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .log-table tr:first-child td {
+      color: var(--text-main);
+      background: rgba(240,165,0,0.05);
+    }
+
+    .log-table td.temp-val { color: var(--amber); }
+    .log-table td.hot-val  { color: var(--hot);   }
+    .log-table td.cool-val { color: var(--cool);  }
+
+    /* Stats */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .stat-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 14px;
+    }
+
+    .stat-item .stat-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .stat-item .stat-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text-main);
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* Export Button */
+    .export-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      border: 1px solid var(--amber);
+      color: var(--amber);
+      padding: 10px 20px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      margin-top: 16px;
+      width: 100%;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .export-btn:hover {
+      background: var(--amber-glow);
+      box-shadow: 0 0 20px rgba(240,165,0,0.2);
+    }
+
+    .export-btn:active { transform: scale(0.98); }
+
+    /* No data state */
+    .no-data {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: var(--text-dim);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 0.1em;
+      gap: 12px;
+    }
+
+    .no-data::before {
+      content: '[ NO SIGNAL ]';
+      font-size: 16px;
+      color: var(--text-dim);
+      animation: blink 1.5s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.2; }
+    }
+
+    /* Animate value change */
+    @keyframes flash {
+      0%   { opacity: 0.3; }
+      100% { opacity: 1; }
+    }
+
+    .flash { animation: flash 0.4s ease; }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 24px;
+      color: var(--text-dim);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      border-top: 1px solid var(--border);
+      margin-top: 24px;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .metrics-row  { grid-template-columns: 1fr; }
+      .bottom-row   { grid-template-columns: 1fr; }
+      .metric-card .value { font-size: 2.5rem; }
+      header h1    { font-size: 1.4rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- ── Header ─────────────────────────────────────────── -->
+  <header>
+    <div class="project-badge">PROJECT 02</div>
+    <h1>Mini <span>Weather</span> Station</h1>
+    <div class="header-right">
+      <div class="status-dot" id="statusDot"></div>
+      <span class="status-label" id="statusLabel">WAITING...</span>
+    </div>
+  </header>
+
+  <!-- ── Big Metric Cards ──────────────────────────────── -->
+  <div class="metrics-row">
+
+    <!-- Temperature Card -->
+    <div class="metric-card" id="tempCard">
+      <div class="label">// TEMPERATURE</div>
+      <div>
+        <span class="value" id="tempValue">--.-</span>
+        <span class="unit">°C</span>
+      </div>
+      <div class="sublabel" id="tempTime">Menunggu data...</div>
+      <div class="condition-badge NORMAL" id="conditionBadge" style="display:none">NORMAL</div>
+    </div>
+
+    <!-- Humidity Card -->
+    <div class="metric-card" id="humCard">
+      <div class="label">// HUMIDITY</div>
+      <div>
+        <span class="value" id="humValue">--.-</span>
+        <span class="unit">%</span>
+      </div>
+      <div class="sublabel" id="humTime">Menunggu data...</div>
+    </div>
+
+    <!-- Stats Card -->
+    <div class="metric-card">
+      <div class="label">// SESSION STATS</div>
+      <div class="stat-grid" style="margin-top:8px">
+        <div class="stat-item">
+          <div class="stat-label">Max Temp</div>
+          <div class="stat-value" id="maxTemp">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Min Temp</div>
+          <div class="stat-value" id="minTemp">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Max Hum</div>
+          <div class="stat-value" id="maxHum">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Data Pts</div>
+          <div class="stat-value" id="dataCount">0</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Live Chart ─────────────────────────────────────── -->
+  <div class="chart-panel">
+    <div class="panel-header">
+      <span class="panel-title">// LIVE CHART — LAST 60 SECONDS</span>
+      <div class="chart-legend">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#f0a500"></div>
+          Temperature (°C)
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#74c0fc"></div>
+          Humidity (%)
+        </div>
+      </div>
+    </div>
+    <div class="chart-wrapper">
+      <canvas id="weatherChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ── Bottom Row ─────────────────────────────────────── -->
+  <div class="bottom-row">
+
+    <!-- Recent Log -->
+    <div class="info-panel">
+      <span class="panel-title">// RECENT LOG</span>
+      <div id="logContainer">
+        <div class="no-data">Belum ada data masuk</div>
+      </div>
+    </div>
+
+    <!-- Export & Info -->
+    <div class="info-panel">
+      <span class="panel-title">// EXPORT & TOOLS</span>
+
+      <div class="stat-grid" style="margin-top: 16px;">
+        <div class="stat-item">
+          <div class="stat-label">SSE Status</div>
+          <div class="stat-value" id="sseStatus" style="font-size:1rem; color: var(--text-dim)">OFF</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Last Update</div>
+          <div class="stat-value" id="lastUpdate" style="font-size:1rem">--:--:--</div>
+        </div>
+      </div>
+
+      <button class="export-btn" onclick="exportCSV()">
+        ⬇ EXPORT CSV
+      </button>
+
+      <div style="margin-top: 20px; padding: 16px; background: var(--bg-card); border: 1px solid var(--border);">
+        <div class="panel-title" style="margin-bottom: 12px;">// LEGEND</div>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="condition-badge COOL" style="margin:0">COOL</span>
+            <span style="color: var(--text-muted)">Suhu &lt; 20°C</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="condition-badge NORMAL" style="margin:0">NORMAL</span>
+            <span style="color: var(--text-muted)">Suhu 20–35°C</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="condition-badge HOT" style="margin:0">HOT</span>
+            <span style="color: var(--text-muted)">Suhu &gt; 35°C</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    MINI WEATHER STATION — ESP32 + DHT11 + CHART.JS &nbsp;|&nbsp; PROJECT 02
+  </footer>
+
+</div><!-- /container -->
+
+
+<script>
+// ── State ──────────────────────────────────────────────────
+const MAX_POINTS = 60;
+let chartLabels  = [];
+let tempData     = [];
+let humData      = [];
+let allData      = [];  // untuk log table & stats
+let eventSource  = null;
+
+// ── Chart.js Setup ─────────────────────────────────────────
+const ctx = document.getElementById('weatherChart').getContext('2d');
+
+const weatherChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels:   chartLabels,
+    datasets: [
+      {
+        label:           'Temperature (°C)',
+        data:            tempData,
+        borderColor:     '#f0a500',
+        backgroundColor: 'rgba(240,165,0,0.05)',
+        borderWidth:     2,
+        pointRadius:     3,
+        pointBackgroundColor: '#f0a500',
+        tension:         0.4,
+        fill:            true,
+        yAxisID:         'yTemp'
+      },
+      {
+        label:           'Humidity (%)',
+        data:            humData,
+        borderColor:     '#74c0fc',
+        backgroundColor: 'rgba(116,192,252,0.05)',
+        borderWidth:     2,
+        pointRadius:     3,
+        pointBackgroundColor: '#74c0fc',
+        tension:         0.4,
+        fill:            true,
+        yAxisID:         'yHum'
+      }
+    ]
+  },
+  options: {
+    responsive:          true,
+    maintainAspectRatio: false,
+    animation: {
+      duration: 300
+    },
+    interaction: {
+      mode:      'index',
+      intersect: false
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#1c2128',
+        borderColor:     '#f0a500',
+        borderWidth:     1,
+        titleColor:      '#f0a500',
+        bodyColor:       '#e6edf3',
+        titleFont:       { family: 'Share Tech Mono', size: 11 },
+        bodyFont:        { family: 'Share Tech Mono', size: 12 },
+        callbacks: {
+          label: (ctx) => {
+            const unit = ctx.datasetIndex === 0 ? '°C' : '%';
+            return ` ${ctx.dataset.label}: ${ctx.parsed.y}${unit}`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid:    { color: 'rgba(240,165,0,0.07)' },
+        ticks:   {
+          color: '#484f58',
+          font:  { family: 'Share Tech Mono', size: 10 },
+          maxTicksLimit: 10
+        },
+        border:  { color: 'rgba(240,165,0,0.2)' }
+      },
+      yTemp: {
+        position: 'left',
+        grid:     { color: 'rgba(240,165,0,0.07)' },
+        ticks: {
+          color: '#f0a500',
+          font:  { family: 'Share Tech Mono', size: 10 },
+          callback: v => v + '°C'
+        },
+        border:  { color: 'rgba(240,165,0,0.2)' }
+      },
+      yHum: {
+        position: 'right',
+        grid:     { display: false },
+        ticks: {
+          color: '#74c0fc',
+          font:  { family: 'Share Tech Mono', size: 10 },
+          callback: v => v + '%'
+        },
+        min: 0,
+        max: 100
+      }
+    }
+  }
+});
+
+// ── Fungsi: Tentukan kondisi temperatur ────────────────────
+function getCondition(temp) {
+  if (temp > 35) return 'HOT';
+  if (temp < 20) return 'COOL';
+  return 'NORMAL';
+}
+
+// ── Fungsi: Update UI dengan data baru ────────────────────
+function updateUI(data) {
+  const { temp, humidity, time } = data;
+
+  // Update nilai di kartu
+  const tempEl = document.getElementById('tempValue');
+  const humEl  = document.getElementById('humValue');
+
+  tempEl.textContent = temp.toFixed(1);
+  humEl.textContent  = humidity.toFixed(1);
+
+  // Flash animation
+  tempEl.classList.remove('flash');
+  humEl.classList.remove('flash');
+  void tempEl.offsetWidth; // reflow
+  tempEl.classList.add('flash');
+  humEl.classList.add('flash');
+
+  // Waktu update
+  document.getElementById('tempTime').textContent = `Diperbarui: ${time}`;
+  document.getElementById('humTime').textContent  = `Diperbarui: ${time}`;
+  document.getElementById('lastUpdate').textContent = time;
+
+  // Color indicator
+  const condition = getCondition(temp);
+  const badge = document.getElementById('conditionBadge');
+  badge.textContent = condition;
+  badge.className = `condition-badge ${condition}`;
+  badge.style.display = 'inline-block';
+
+  // Warna nilai temperatur
+  tempEl.className = `value ${condition.toLowerCase()}`;
+
+  // Animasi border top kartu
+  const tempCard = document.getElementById('tempCard');
+  tempCard.classList.remove('updated');
+  void tempCard.offsetWidth;
+  tempCard.classList.add('updated');
+}
+
+// ── Fungsi: Tambah data ke chart ──────────────────────────
+function addToChart(time, temp, humidity) {
+  chartLabels.push(time);
+  tempData.push(temp);
+  humData.push(humidity);
+
+  // Batasi ke MAX_POINTS
+  if (chartLabels.length > MAX_POINTS) {
+    chartLabels.shift();
+    tempData.shift();
+    humData.shift();
+  }
+
+  weatherChart.update('quiet');
+}
+
+// ── Fungsi: Update statistik ──────────────────────────────
+function updateStats() {
+  if (allData.length === 0) return;
+
+  const temps = allData.map(d => d.temp);
+  const hums  = allData.map(d => d.humidity);
+
+  document.getElementById('maxTemp').textContent  = Math.max(...temps).toFixed(1);
+  document.getElementById('minTemp').textContent  = Math.min(...temps).toFixed(1);
+  document.getElementById('maxHum').textContent   = Math.max(...hums).toFixed(1);
+  document.getElementById('dataCount').textContent = allData.length;
+}
+
+// ── Fungsi: Update log table ──────────────────────────────
+function updateLog() {
+  const container = document.getElementById('logContainer');
+
+  // Ambil 8 data terbaru (terbalik)
+  const recent = [...allData].reverse().slice(0, 8);
+
+  if (recent.length === 0) {
+    container.innerHTML = '<div class="no-data">Belum ada data</div>';
+    return;
+  }
+
+  const rows = recent.map((d, i) => {
+    const cond = getCondition(d.temp);
+    const tempClass = cond === 'HOT' ? 'hot-val' : cond === 'COOL' ? 'cool-val' : 'temp-val';
+    return `
+      <tr>
+        <td>${d.time}</td>
+        <td class="${tempClass}">${d.temp.toFixed(1)}°C</td>
+        <td>${d.humidity.toFixed(1)}%</td>
+        <td><span class="condition-badge ${cond}" style="padding:2px 6px; font-size:9px">${cond}</span></td>
+      </tr>`;
+  }).join('');
+
+  container.innerHTML = `
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th>WAKTU</th>
+          <th>TEMP</th>
+          <th>HUM</th>
+          <th>STATUS</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── Fungsi: Proses data masuk ─────────────────────────────
+function processData(data) {
+  allData.push(data);
+
+  // Update semua UI
+  updateUI(data);
+  addToChart(data.time, data.temp, data.humidity);
+  updateStats();
+  updateLog();
+}
+
+// ── Fungsi: Inisialisasi histori dari server ──────────────
+function initHistory(history) {
+  history.forEach(d => {
+    allData.push(d);
+    chartLabels.push(d.time);
+    tempData.push(d.temp);
+    humData.push(d.humidity);
+
+    if (chartLabels.length > MAX_POINTS) {
+      chartLabels.shift();
+      tempData.shift();
+      humData.shift();
+    }
+  });
+
+  if (history.length > 0) {
+    updateUI(history[history.length - 1]);
+    weatherChart.update();
+    updateStats();
+    updateLog();
+  }
+}
+
+// ── Fungsi: Connect ke SSE server ─────────────────────────
+function connectSSE() {
+  if (eventSource) {
+    eventSource.close();
+  }
+
+  // Hubungkan ke SSE endpoint
+  eventSource = new EventSource('/events');
+
+  eventSource.onopen = () => {
+    document.getElementById('statusDot').classList.add('connected');
+    document.getElementById('statusLabel').textContent = 'CONNECTED';
+    document.getElementById('sseStatus').textContent   = 'LIVE';
+    document.getElementById('sseStatus').style.color   = '#51cf66';
+    console.log('[SSE] Terhubung ke server');
+  };
+
+  eventSource.onmessage = (event) => {
+    try {
+      const message = JSON.parse(event.data);
+
+      if (message.type === 'init') {
+        // Inisialisasi histori data
+        console.log(`[SSE] Inisialisasi ${message.history.length} data dari server`);
+        initHistory(message.history);
+
+      } else if (message.type === 'sensor_data') {
+        // Data sensor baru dari ESP32
+        processData(message);
+      }
+
+    } catch (err) {
+      console.error('[SSE] Error parsing:', err);
+    }
+  };
+
+  eventSource.onerror = () => {
+    document.getElementById('statusDot').classList.remove('connected');
+    document.getElementById('statusLabel').textContent = 'RECONNECTING...';
+    document.getElementById('sseStatus').textContent   = 'OFF';
+    document.getElementById('sseStatus').style.color   = 'var(--text-dim)';
+    console.log('[SSE] Koneksi terputus, mencoba reconnect...');
+
+    // SSE otomatis reconnect, tapi kita bisa handle manual juga
+    setTimeout(connectSSE, 3000);
+  };
+}
+
+// ── Fungsi: Export CSV ────────────────────────────────────
+function exportCSV() {
+  // Buat CSV dari data yang ada di browser
+  if (allData.length === 0) {
+    alert('Belum ada data untuk diekspor!');
+    return;
+  }
+
+  const header = 'Time,Temperature (°C),Humidity (%),Condition\n';
+  const rows   = allData.map(d =>
+    `${d.time},${d.temp},${d.humidity},${getCondition(d.temp)}`
+  ).join('\n');
+
+  const blob     = new Blob([header + rows], { type: 'text/csv' });
+  const url      = URL.createObjectURL(blob);
+  const link     = document.createElement('a');
+  link.href      = url;
+  link.download  = `weather_data_${new Date().toISOString().slice(0,10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+
+  console.log(`[EXPORT] Exported ${allData.length} rows`);
+}
+
+// ── Start! ─────────────────────────────────────────────────
+connectSSE();
+</script>
+
+</body>
+</html>
